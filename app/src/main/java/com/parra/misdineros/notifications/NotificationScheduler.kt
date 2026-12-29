@@ -45,26 +45,37 @@ class NotificationScheduler @Inject constructor(
 
     private val workManager get() = WorkManager.getInstance(context)
 
-    fun schedule(hour: Int, minute: Int, enabled: Boolean) {
+    /**
+     * [replace] a false solo en el arranque de la app: un aviso vencido que Doze aún retrasa sigue
+     * encolado, y si es WorkManager quien despierta el proceso puede estar ya ejecutándose.
+     * Reemplazarlo ahí lo cancelaría y el siguiente quedaría para mañana.
+     */
+    fun schedule(hour: Int, minute: Int, enabled: Boolean, replace: Boolean = true) {
         if (!enabled) {
             workManager.cancelUniqueWork(RENEWAL_WORK_NAME)
             workManager.cancelUniqueWork(SUMMARY_WORK_NAME)
             return
         }
-        scheduleRenewal(hour, minute)
-        scheduleSummary(hour, minute)
+        val policy = if (replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
+        enqueueNext<RenewalReminderWorker>(RENEWAL_WORK_NAME, hour, minute, policy)
+        enqueueNext<MonthlySummaryWorker>(SUMMARY_WORK_NAME, hour, minute, policy)
     }
 
     fun scheduleRenewal(hour: Int, minute: Int) =
-        enqueueNext<RenewalReminderWorker>(RENEWAL_WORK_NAME, hour, minute)
+        enqueueNext<RenewalReminderWorker>(RENEWAL_WORK_NAME, hour, minute, ExistingWorkPolicy.REPLACE)
 
     fun scheduleSummary(hour: Int, minute: Int) =
-        enqueueNext<MonthlySummaryWorker>(SUMMARY_WORK_NAME, hour, minute)
+        enqueueNext<MonthlySummaryWorker>(SUMMARY_WORK_NAME, hour, minute, ExistingWorkPolicy.REPLACE)
 
-    private inline fun <reified W : ListenableWorker> enqueueNext(name: String, hour: Int, minute: Int) {
+    private inline fun <reified W : ListenableWorker> enqueueNext(
+        name: String,
+        hour: Int,
+        minute: Int,
+        policy: ExistingWorkPolicy,
+    ) {
         workManager.enqueueUniqueWork(
             name,
-            ExistingWorkPolicy.REPLACE,
+            policy,
             OneTimeWorkRequestBuilder<W>()
                 .setInitialDelay(computeInitialDelay(ZonedDateTime.now(), hour, minute), TimeUnit.MILLISECONDS)
                 .build(),
