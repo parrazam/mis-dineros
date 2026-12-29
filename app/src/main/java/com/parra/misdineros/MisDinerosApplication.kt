@@ -57,7 +57,8 @@ class MisDinerosApplication : Application(), Configuration.Provider {
             notificationScheduler.schedule(
                 settings.notificationHour,
                 settings.notificationMinute,
-                settings.notificationsEnabled
+                settings.notificationsEnabled,
+                replace = false,
             )
         }
     }
